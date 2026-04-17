@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tiler - 天地图瓦片下载器</title>
+    <link rel="stylesheet" href="/node_modules/leaflet/dist/leaflet.css" />
+    <link rel="stylesheet" href="/node_modules/leaflet-draw/dist/leaflet.draw.css" />
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --primary-light: #dbeafe;
+            --success: #16a34a;
+            --success-light: #dcfce7;
+            --danger: #dc2626;
+            --danger-light: #fee2e2;
+            --warning: #d97706;
+            --warning-light: #fef3c7;
+            --paused: #7c3aed;
+            --paused-light: #ede9fe;
+            --grey: #6b7280;
+            --border: #e5e7eb;
+            --bg: #f9fafb;
+            --sidebar-w: 400px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: var(--bg);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── 主布局 ── */
+        .app-body {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        /* ── 左侧面板 ── */
+        .sidebar {
+            width: var(--sidebar-w);
+            min-width: 360px;
+            background: #fff;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 16px 20px;
+            background: var(--primary);
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .sidebar-header h1 { font-size: 18px; font-weight: 700; }
+        .sidebar-header p  { font-size: 12px; opacity: .85; margin-top: 2px; }
+
+        .sidebar-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 10px 4px;
+            font-size: 13px;
+            font-weight: 500;
+            border: none;
+            background: none;
+            cursor: pointer;
+            color: var(--grey);
+            border-bottom: 2px solid transparent;
+            transition: all .2s;
+        }
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+
+        .tab-panel { display: none; flex: 1; overflow-y: auto; }
+        .tab-panel.active { display: flex; flex-direction: column; }
+
+        /* ── 下载面板 ── */
+        #panel-download { padding: 16px; gap: 12px; }
+
+        .form-group { display: flex; flex-direction: column; gap: 4px; }
+        .form-group label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+        }
+        .form-group input,
+        .form-group select {
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 13px;
+            transition: border-color .2s;
+            background: #fff;
+        }
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+        }
+        .form-group input.error { border-color: var(--danger); }
+        .error-msg { font-size: 12px; color: var(--danger); display: none; }
+        .error-msg.show { display: block; }
+
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+        /* 图层选择 */
+        .layer-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        .layer-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all .2s;
+            user-select: none;
+        }
+        .layer-item:hover { border-color: var(--primary); background: var(--primary-light); }
+        .layer-item input[type=checkbox] { accent-color: var(--primary); width: 14px; height: 14px; }
+        .layer-item.checked { border-color: var(--primary); background: var(--primary-light); }
+
+        /* 区域信息 */
+        .bounds-box {
+            padding: 10px 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--grey);
+        }
+        .bounds-box.has-bounds { color: var(--primary); background: var(--primary-light); border-color: var(--primary); }
+        .bounds-coords { font-family: monospace; margin-top: 4px; font-size: 11px; line-height: 1.6; }
+
+        /* 估算信息 */
+        .estimate-box {
+            padding: 10px 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--grey);
+        }
+        .estimate-box.has-data { color: #065f46; background: var(--success-light); border-color: #6ee7b7; }
+
+        /* 输出目录 */
+        .dir-row { display: flex; gap: 6px; }
+        .dir-row input { flex: 1; }
+        .btn-sm {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #fff;
+            white-space: nowrap;
+            transition: all .2s;
+        }
+        .btn-sm:hover { background: var(--bg); border-color: #9ca3af; }
+
+        /* 下载按钮 */
+        .btn-download {
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all .2s;
+            margin-top: 4px;
+        }
+        .btn-download:hover:not(:disabled) { background: var(--primary-dark); }
+        .btn-download:disabled { opacity: .5; cursor: not-allowed; }
+
+        /* ── 任务面板 ── */
+        #panel-tasks { padding: 12px; gap: 8px; }
+
+        .tasks-toolbar {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .filter-btn {
+            padding: 5px 10px;
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #fff;
+            transition: all .2s;
+        }
+        .filter-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .btn-clear {
+            margin-left: auto;
+            padding: 5px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #fff;
+            color: var(--grey);
+        }
+        .btn-clear:hover { background: var(--danger-light); color: var(--danger); border-color: var(--danger); }
+
+        .tasks-list { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+        .tasks-empty { text-align: center; color: var(--grey); font-size: 13px; padding: 40px 0; }
+
+        .task-card {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            background: #fff;
+            font-size: 13px;
+        }
+        .task-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+        .task-name { font-weight: 600; color: #111827; }
+        .task-layer { font-size: 11px; color: var(--grey); margin-top: 2px; }
+        .task-badge {
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .badge-pending   { background: var(--warning-light); color: var(--warning); }
+        .badge-running   { background: var(--primary-light); color: var(--primary); }
+        .badge-paused    { background: var(--paused-light); color: var(--paused); }
+        .badge-completed { background: var(--success-light); color: var(--success); }
+        .badge-failed    { background: var(--danger-light); color: var(--danger); }
+        .badge-cancelled { background: #f3f4f6; color: var(--grey); }
+
+        .task-progress-bar {
+            width: 100%;
+            height: 5px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+        .task-progress-fill {
+            height: 100%;
+            background: var(--primary);
+            border-radius: 3px;
+            transition: width .3s;
+        }
+        .task-progress-fill.done { background: var(--success); }
+        .task-progress-fill.fail { background: var(--danger); }
+
+        .task-stats {
+            display: flex;
+            gap: 12px;
+            color: var(--grey);
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+        .task-message { color: var(--grey); font-size: 12px; margin-bottom: 6px; }
+        .task-error   { color: var(--danger); font-size: 12px; margin-bottom: 6px; }
+        .task-output  { font-size: 12px; margin-bottom: 6px; }
+        .task-output a { color: var(--primary); cursor: pointer; text-decoration: underline; }
+
+        .task-actions { display: flex; gap: 6px; }
+        .task-btn {
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: #fff;
+            transition: all .2s;
+        }
+        .task-btn:hover { background: var(--bg); }
+        .task-btn.pause  { color: var(--warning); border-color: var(--warning); }
+        .task-btn.resume { color: var(--success); border-color: var(--success); }
+        .task-btn.cancel { color: var(--danger); border-color: var(--danger); }
+
+        /* ── 配置面板 ── */
+        #panel-config { padding: 16px; gap: 12px; }
+        .config-hint {
+            padding: 10px 12px;
+            background: var(--primary-light);
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--primary);
+        }
+        .btn-save {
+            padding: 10px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background .2s;
+        }
+        .btn-save:hover { background: var(--primary-dark); }
+        .btn-reset {
+            padding: 10px;
+            background: #fff;
+            color: var(--grey);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .btn-reset:hover { background: var(--bg); }
+
+        /* ── 文件面板 ── */
+        #panel-files { padding: 12px; gap: 8px; }
+        .files-toolbar { display: flex; justify-content: flex-end; }
+        .btn-refresh {
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            background: #fff;
+        }
+        .btn-refresh:hover { background: var(--bg); }
+        .files-list { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+        .files-empty { text-align: center; color: var(--grey); font-size: 13px; padding: 40px 0; }
+        .file-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            transition: all .2s;
+            font-size: 13px;
+        }
+        .file-item:hover { border-color: var(--primary); background: var(--primary-light); }
+        .file-icon { font-size: 18px; }
+        .file-info { flex: 1; min-width: 0; }
+        .file-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-meta { font-size: 11px; color: var(--grey); margin-top: 2px; }
+
+        /* ── 右侧地图 ── */
+        .map-area {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+        }
+        #map { width: 100%; height: 100%; }
+
+        /* 地图操作提示 */
+        .map-hint {
+            background: rgba(0,0,0,.6);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            pointer-events: none;
+            white-space: nowrap;
+            backdrop-filter: blur(4px);
+        }
+
+        /* Leaflet Draw 绘制中的矩形样式 */
+        .leaflet-draw-guide-dash {
+            background: #ff4444 !important;
+        }
+        .leaflet-interactive {
+            cursor: crosshair;
+        }
+        /* 绘制模式下鼠标样式 */
+        .leaflet-draw-draw-rectangle {
+            cursor: crosshair !important;
+        }
+
+        /* ── 状态栏 ── */
+        .statusbar {
+            height: 28px;
+            background: #1e293b;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 20px;
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+        .statusbar span { display: flex; align-items: center; gap: 4px; }
+        .statusbar .running-count { color: #60a5fa; }
+        .statusbar .tile-count    { color: #34d399; }
+
+        /* ── 加载遮罩 ── */
+        #loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.3);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+        }
+        #loading-overlay.show { display: flex; }
+        .loading-spinner {
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px 32px;
+            font-size: 14px;
+            color: #374151;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .spinner {
+            width: 20px; height: 20px;
+            border: 3px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin .7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── 错误对话框 ── */
+        #error-dialog {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.4);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+        }
+        #error-dialog.show { display: flex; }
+        .dialog-box {
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0,0,0,.2);
+        }
+        .dialog-title { font-size: 16px; font-weight: 700; color: var(--danger); margin-bottom: 8px; }
+        .dialog-msg   { font-size: 14px; color: #374151; margin-bottom: 16px; line-height: 1.5; }
+        .dialog-btn {
+            padding: 8px 20px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        /* ── 引导提示 ── */
+        #guide-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.5);
+            z-index: 10001;
+            align-items: center;
+            justify-content: center;
+        }
+        #guide-overlay.show { display: flex; }
+        .guide-box {
+            background: #fff;
+            border-radius: 12px;
+            padding: 28px;
+            max-width: 440px;
+            width: 90%;
+        }
+        .guide-box h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; color: var(--primary); }
+        .guide-steps { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+        .guide-steps li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 14px;
+            color: #374151;
+        }
+        .guide-steps li .step-num {
+            width: 22px; height: 22px;
+            background: var(--primary);
+            color: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .btn-guide-close {
+            width: 100%;
+            padding: 10px;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-body">
+        <!-- 左侧面板 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h1>🗺️ 天地图瓦片下载器</h1>
+                <p>框选区域，选择图层，一键下载</p>
+            </div>
+
+            <div class="sidebar-tabs">
+                <button class="tab-btn active" data-tab="download">下载</button>
+                <button class="tab-btn" data-tab="tasks">任务</button>
+                <button class="tab-btn" data-tab="files">文件</button>
+                <button class="tab-btn" data-tab="config">设置</button>
+            </div>
+
+            <!-- 下载面板 -->
+            <div id="panel-download" class="tab-panel active">
+                <div class="form-group">
+                    <label>任务名称</label>
+                    <input type="text" id="taskName" value="地图下载任务" placeholder="例如：南京市影像">
+                </div>
+
+                <div class="form-group">
+                    <label>选择图层 <span style="color:var(--danger)">*</span></label>
+                    <div class="layer-grid" id="layerGrid">
+                        <label class="layer-item checked">
+                            <input type="checkbox" value="img_w" checked> 影像图
+                        </label>
+                        <label class="layer-item">
+                            <input type="checkbox" value="cia_w"> 影像标注图
+                        </label>
+                        <label class="layer-item">
+                            <input type="checkbox" value="vec_w"> 矢量图
+                        </label>
+                        <label class="layer-item">
+                            <input type="checkbox" value="cva_w"> 矢量标注图
+                        </label>
+                    </div>
+                    <div class="error-msg" id="layerError">请至少选择一个图层</div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>最小缩放级别 <span style="color:var(--grey);font-weight:400">(1-18)</span></label>
+                        <input type="number" id="minZoom" value="1" min="1" max="18">
+                    </div>
+                    <div class="form-group">
+                        <label>最大缩放级别 <span style="color:var(--grey);font-weight:400">(1-18)</span></label>
+                        <input type="number" id="maxZoom" value="10" min="1" max="18">
+                        <div class="error-msg" id="zoomError">最小级别不能大于最大级别</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>并发数</label>
+                    <input type="number" id="workers" value="4" min="1" max="20">
+                </div>
+
+                <div class="form-group">
+                    <label>输出目录</label>
+                    <div class="dir-row">
+                        <input type="text" id="outputDir" value="output" readonly>
+                        <button class="btn-sm" id="btnBrowseDir">浏览</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>下载区域</label>
+                    <div class="bounds-box" id="boundsBox">
+                        <span id="boundsHint">请在地图上绘制矩形框选区域</span>
+                        <div class="bounds-coords" id="boundsCoords" style="display:none"></div>
+                    </div>
+                    <div class="error-msg" id="boundsError">请先在地图上框选下载区域</div>
+                </div>
+
+                <button class="btn-download" id="downloadBtn" disabled>开始下载</button>
+            </div>
+
+            <!-- 任务面板 -->
+            <div id="panel-tasks" class="tab-panel">
+                <div class="tasks-toolbar">
+                    <button class="filter-btn active" data-filter="all">全部</button>
+                    <button class="filter-btn" data-filter="running">运行中</button>
+                    <button class="filter-btn" data-filter="completed">已完成</button>
+                    <button class="filter-btn" data-filter="failed">失败</button>
+                    <button class="btn-clear" id="btnClearCompleted">清除已完成</button>
+                </div>
+                <div class="tasks-list" id="tasksList">
+                    <div class="tasks-empty">暂无任务</div>
+                </div>
+            </div>
+
+            <!-- 文件面板 -->
+            <div id="panel-files" class="tab-panel">
+                <div class="files-toolbar">
+                    <button class="btn-refresh" id="btnRefreshFiles">🔄 刷新</button>
+                </div>
+                <div class="files-list" id="filesList">
+                    <div class="files-empty">暂无输出文件</div>
+                </div>
+            </div>
+
+            <!-- 设置面板 -->
+            <div id="panel-config" class="tab-panel">
+                <div class="config-hint">修改默认下载参数，保存后下次启动生效。</div>
+                <div class="form-group">
+                    <label>默认并发数</label>
+                    <input type="number" id="cfgWorkers" value="4" min="1" max="20">
+                </div>
+                <div class="form-group">
+                    <label>默认输出目录</label>
+                    <div class="dir-row">
+                        <input type="text" id="cfgOutputDir" value="output">
+                        <button class="btn-sm" id="btnCfgBrowseDir">浏览</button>
+                    </div>
+                </div>
+                <button class="btn-save" id="btnSaveConfig">保存配置</button>
+                <button class="btn-reset" id="btnResetConfig">恢复默认</button>
+            </div>
+        </div>
+
+        <!-- 右侧地图 -->
+        <div class="map-area">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <!-- 状态栏 -->
+    <div class="statusbar">
+        <span>🗺️ 天地图瓦片下载器</span>
+        <span id="statusVersion">v0.3.0</span>
+        <span class="running-count">运行中: <b id="statusRunning">0</b></span>
+        <span class="tile-count">已下载: <b id="statusTiles">0</b> 瓦片</span>
+    </div>
+
+    <!-- 加载遮罩 -->
+    <div id="loading-overlay">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <span id="loadingText">处理中...</span>
+        </div>
+    </div>
+
+    <!-- 错误对话框 -->
+    <div id="error-dialog">
+        <div class="dialog-box">
+            <div class="dialog-title" id="errorTitle">操作失败</div>
+            <div class="dialog-msg" id="errorMsg"></div>
+            <button class="dialog-btn" onclick="document.getElementById('error-dialog').classList.remove('show')">确定</button>
+        </div>
+    </div>
+
+    <!-- 首次引导 -->
+    <div id="guide-overlay">
+        <div class="guide-box">
+            <h2>👋 欢迎使用天地图瓦片下载器</h2>
+            <ul class="guide-steps">
+                <li><span class="step-num">1</span><span>在右侧地图上拖拽绘制矩形，框选需要下载的区域</span></li>
+                <li><span class="step-num">2</span><span>在左侧面板选择要下载的图层（影像图、矢量图等）</span></li>
+                <li><span class="step-num">3</span><span>设置缩放级别范围（建议不超过 5 个级别）</span></li>
+                <li><span class="step-num">4</span><span>点击「开始下载」，在「任务」标签页查看进度</span></li>
+            </ul>
+            <button class="btn-guide-close" id="btnGuideClose">开始使用</button>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>

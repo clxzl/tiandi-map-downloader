@@ -1,0 +1,24 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Tiler",
+  "outputfilename": "tiler-gui",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "Tiler",
+    "email": "tiler@example.com"
+  },
+  "info": {
+    "companyName": "Tiler",
+    "productName": "Tiler Map Downloader",
+    "productVersion": "0.3.0",
+    "copyright": "Copyright 2024",
+    "comments": "A powerful map tile downloader with GUI"
+  },
+  "wailsjsdir": "./frontend/src",
+  "assetdir": "./frontend/dist",
+  "reloaddirs": "frontend/dist",
+  "build:dir": "./build"
+}

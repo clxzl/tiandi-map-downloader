@@ -1,0 +1,55 @@
+# 演示配置文件 - 下载南京市小范围区域
+# 使用方法: tiler.exe -c conf_demo.toml
+
+[app]
+	version = "v 0.1.0"
+	title = "MapCloud Tiler Demo"
+
+[output]
+	# 输出格式: file=文件夹, mbtiles=数据库
+	format = "file"
+	# 输出目录
+	directory = "output"
+
+[task]
+	# 并发下载线程数 (建议3-8)
+	workers = 4
+	# 保存管道数
+	savepipe = 1
+	# 请求间隔(毫秒) - 避免被服务器限制
+	timedelay = 50
+
+[tm]
+	# 任务名称
+	name = "nanjing-demo"
+	# 缩放级别范围
+	min = 8
+	max = 12
+	# 瓦片格式: png/jpg/pbf
+	format = "jpg"
+	# 坐标系统: xyz/tms
+	schema = "xyz"
+	# 瓦片URL模板 (使用{x}{y}{z}作为占位符)
+	# 这里使用天地图影像
+	url = "https://t0.tianditu.gov.cn/DataServer?T=img_w&x={x}&y={y}&l={z}&tk=75f0434f240669f4a2df6359275146d2"
+
+# 不同级别可以设置不同的下载范围
+# 这样可以避免低级别下载全球数据，提高效率
+
+[[lrs]]
+	# 8-10级: 使用江苏省范围
+	min = 8
+	max = 10
+	geojson = "./geojson/jiangsu.geojson"
+
+[[lrs]]
+	# 11-12级: 使用南京市范围
+	min = 11
+	max = 12
+	geojson = "./geojson/nanjing.geojson"
+
+# 提示:
+# 1. 如果要下载其他地图源，修改 tm.url 即可
+# 2. 如果要下载其他区域，修改 geojson 文件路径
+# 3. 如果要下载更高级别，增加 tm.max 的值（注意瓦片数量会急剧增加）
+# 4. 天地图有速率限制，如遇429错误，请增加 timedelay 的值

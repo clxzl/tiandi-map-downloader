@@ -1,0 +1,20 @@
+# 输出目录
+output/
+
+# 前端依赖和构建产物
+frontend/node_modules/
+frontend/dist/
+frontend/package.json.md5
+
+# 编译产物
+build/bin/
+*.exe
+
+# 压缩包
+*.zip
+
+# 本地配置（使用 conf_demo.toml 作为模板）
+conf.toml
+
+# 本地数据目录
+南京/
