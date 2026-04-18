@@ -1,11 +1,37 @@
 /**
  * params.js - 下载参数面板逻辑
  */
-import { SelectOutputDirectory, CreateDownloadTask } from './wailsjs/go/main/App.js'
+import { SelectOutputDirectory, CreateDownloadTask, GetUserPreference, SaveUserPreference } from './wailsjs/go/main/App.js'
 import { showError } from './ui.js'
 
 let currentBounds = null
 let onTaskCreated = null
+
+// 防抖定时器，避免用户快速输入时频繁写库
+let _savePrefTimer = null
+
+/**
+ * 读取当前表单状态并保存到数据库（防抖 800ms）
+ */
+function _scheduleSavePref() {
+  clearTimeout(_savePrefTimer)
+  _savePrefTimer = setTimeout(async () => {
+    try {
+      const pref = {
+        bounds:    currentBounds ? currentBounds : [73, 3, 136, 54],
+        minZoom:   parseInt(document.getElementById('minZoom').value) || 1,
+        maxZoom:   parseInt(document.getElementById('maxZoom').value) || 16,
+        layers:    Array.from(document.querySelectorAll('#layerGrid input:checked')).map(cb => cb.value),
+        taskName:  document.getElementById('taskName').value.trim(),
+        workers:   parseInt(document.getElementById('workers').value) || 4,
+        outputDir: document.getElementById('outputDir').value || 'output',
+      }
+      await SaveUserPreference(pref)
+    } catch (e) {
+      console.warn('自动保存偏好失败:', e)
+    }
+  }, 800)
+}
 
 /**
  * 初始化参数面板
@@ -14,19 +40,28 @@ let onTaskCreated = null
 export function initParams(taskCreatedCallback) {
   onTaskCreated = taskCreatedCallback
 
-  // 图层复选框样式同步
+  // 图层复选框：变更时同步样式并实时保存
   document.querySelectorAll('#layerGrid .layer-item input').forEach(cb => {
     cb.addEventListener('change', () => {
       cb.closest('.layer-item').classList.toggle('checked', cb.checked)
       _validateLayers()
+      _scheduleSavePref()
     })
+  })
+
+  // 文本/数字输入：实时保存
+  ;['taskName', 'minZoom', 'maxZoom', 'workers'].forEach(id => {
+    document.getElementById(id).addEventListener('input', _scheduleSavePref)
   })
 
   // 浏览输出目录
   document.getElementById('btnBrowseDir').addEventListener('click', async () => {
     try {
       const dir = await SelectOutputDirectory()
-      if (dir) document.getElementById('outputDir').value = dir
+      if (dir) {
+        document.getElementById('outputDir').value = dir
+        _scheduleSavePref()
+      }
     } catch (e) {
       showError('选择目录失败', String(e))
     }
@@ -34,6 +69,43 @@ export function initParams(taskCreatedCallback) {
 
   // 下载按钮
   document.getElementById('downloadBtn').addEventListener('click', _handleDownload)
+}
+
+/**
+ * 从数据库恢复上次的下载参数
+ */
+export async function restorePreference() {
+  try {
+    const pref = await GetUserPreference()
+    if (!pref) return
+
+    // 恢复任务名称
+    if (pref.taskName) {
+      document.getElementById('taskName').value = pref.taskName
+    }
+
+    // 恢复选中图层
+    if (pref.layers && pref.layers.length > 0) {
+      document.querySelectorAll('#layerGrid .layer-item input').forEach(cb => {
+        const checked = pref.layers.includes(cb.value)
+        cb.checked = checked
+        cb.closest('.layer-item').classList.toggle('checked', checked)
+      })
+    }
+
+    // 恢复缩放级别
+    if (pref.minZoom) document.getElementById('minZoom').value = pref.minZoom
+    if (pref.maxZoom) document.getElementById('maxZoom').value = pref.maxZoom
+
+    // 恢复并发数
+    if (pref.workers) document.getElementById('workers').value = pref.workers
+
+    // 输出目录不从 UserPreference 恢复，始终跟随 AppConfig 的默认输出目录
+    // （由 applyConfig 负责，确保设置面板修改后下载面板同步更新）
+  } catch (e) {
+    // 恢复失败静默处理，不影响正常使用
+    console.warn('恢复用户偏好失败:', e)
+  }
 }
 
 /**
@@ -66,13 +138,20 @@ export function setBounds(bounds) {
 }
 
 /**
- * 用配置初始化默认值
+ * 用 AppConfig 初始化下载面板的默认值
+ * 输出目录始终跟随 AppConfig，确保设置面板修改后下载面板同步
  * @param {object} config - AppConfig
  */
 export function applyConfig(config) {
   if (!config) return
-  if (config.workers) document.getElementById('workers').value = config.workers
-  if (config.outputDirectory) document.getElementById('outputDir').value = config.outputDirectory
+  if (config.outputDirectory) {
+    document.getElementById('outputDir').value = config.outputDirectory
+  }
+  // workers 只在 UserPreference 未恢复时作为兜底
+  const workersEl = document.getElementById('workers')
+  if (workersEl && workersEl.value === '4' && config.workers) {
+    workersEl.value = config.workers
+  }
 }
 
 // ── 内部函数 ──────────────────────────────────────────
@@ -149,9 +228,14 @@ async function _handleDownload() {
 
   try {
     const taskIds = []
+    // 同批次任务共享同一时间戳，确保多图层输出在同一父目录下
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const timeStr = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+    const batchName = `${taskName}_${timeStr}`
     for (const layerType of layers) {
       const req = {
-        name:      taskName,
+        name:      batchName,
         layerType: layerType,
         minZoom:   minZoom,
         maxZoom:   maxZoom,

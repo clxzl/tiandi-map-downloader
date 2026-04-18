@@ -1,0 +1,95 @@
+/* layout.css - 主布局、侧边栏、地图区域、状态栏 */
+
+/* ── 主布局 ── */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── 左侧面板 ── */
+.sidebar {
+  width: var(--sidebar-w);
+  min-width: 360px;
+  background: #fff;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  padding: 16px 20px;
+  background: var(--primary);
+  color: #fff;
+  flex-shrink: 0;
+}
+.sidebar-header h1 { font-size: 18px; font-weight: 700; }
+.sidebar-header p  { font-size: 12px; opacity: .85; margin-top: 2px; }
+
+/* ── 标签页 ── */
+.sidebar-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tab-btn {
+  flex: 1;
+  padding: 10px 4px;
+  font-size: 13px;
+  font-weight: 500;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--grey);
+  border-bottom: 2px solid transparent;
+  transition: all .2s;
+}
+.tab-btn.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.tab-panel { display: none; flex: 1; overflow-y: auto; }
+.tab-panel.active { display: flex; flex-direction: column; }
+
+/* ── 右侧地图 ── */
+.map-area {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+#map { width: 100%; height: 100%; }
+
+.map-hint {
+  background: rgba(0,0,0,.6);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  pointer-events: none;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+}
+
+/* Leaflet Draw 样式覆盖 */
+.leaflet-draw-guide-dash { background: #ff4444 !important; }
+.leaflet-interactive { cursor: crosshair; }
+.leaflet-draw-draw-rectangle { cursor: crosshair !important; }
+
+/* ── 状态栏 ── */
+.statusbar {
+  height: 28px;
+  background: #1e293b;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 20px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.statusbar span { display: flex; align-items: center; gap: 4px; }
+.statusbar .running-count { color: #60a5fa; }
+.statusbar .tile-count    { color: #34d399; }

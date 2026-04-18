@@ -57,3 +57,11 @@ export function SaveConfig(arg1) {
 export function SelectOutputDirectory() {
   return window['go']['main']['App']['SelectOutputDirectory']();
 }
+
+export function GetUserPreference() {
+  return window['go']['main']['App']['GetUserPreference']();
+}
+
+export function SaveUserPreference(arg1) {
+  return window['go']['main']['App']['SaveUserPreference'](arg1);
+}

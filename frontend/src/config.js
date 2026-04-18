@@ -15,6 +15,7 @@ export async function initConfig() {
 
   // 标记脏状态
   document.getElementById('cfgWorkers').addEventListener('input', () => { isDirty = true })
+  document.getElementById('cfgTimeDelay').addEventListener('input', () => { isDirty = true })
   document.getElementById('cfgOutputDir').addEventListener('input', () => { isDirty = true })
 
   // 浏览目录
@@ -36,6 +37,11 @@ export async function initConfig() {
       const cfg = _readForm()
       await SaveConfig(cfg)
       isDirty = false
+      // 同步更新下载面板的输出目录
+      const downloadOutputEl = document.getElementById('outputDir')
+      if (downloadOutputEl) {
+        downloadOutputEl.value = cfg.outputDirectory
+      }
       alert('配置已保存')
     } catch (e) {
       showError('保存配置失败', String(e))
@@ -49,6 +55,11 @@ export async function initConfig() {
       await ResetConfig()
       await _loadAndApply()
       isDirty = false
+      // 同步更新下载面板的输出目录为默认值
+      const downloadOutputEl = document.getElementById('outputDir')
+      if (downloadOutputEl) {
+        downloadOutputEl.value = document.getElementById('cfgOutputDir').value
+      }
     } catch (e) {
       showError('重置配置失败', String(e))
     }
@@ -71,12 +82,12 @@ async function _loadAndApply() {
   try {
     const cfg = await GetConfig()
     if (cfg) {
-      document.getElementById('cfgWorkers').value   = cfg.workers || 4
+      document.getElementById('cfgWorkers').value   = cfg.workers ?? 4
+      document.getElementById('cfgTimeDelay').value = cfg.timeDelay ?? 50
       document.getElementById('cfgOutputDir').value = cfg.outputDirectory || 'output'
     }
     return cfg
   } catch {
-    // 使用默认值，不报错
     return { workers: 4, outputDirectory: 'output', timeDelay: 50 }
   }
 }
@@ -85,6 +96,6 @@ function _readForm() {
   return {
     workers:         parseInt(document.getElementById('cfgWorkers').value) || 4,
     outputDirectory: document.getElementById('cfgOutputDir').value || 'output',
-    timeDelay:       50,
+    timeDelay:       parseInt(document.getElementById('cfgTimeDelay').value) ?? 50,
   }
 }

@@ -1,3 +1,26 @@
+export namespace storage {
+
+	export class UserPreference {
+	    bounds: number[];
+	    minZoom: number;
+	    maxZoom: number;
+	    layerType: string;
+
+	    static createFrom(source: any = {}) {
+	        return new UserPreference(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bounds = source["bounds"];
+	        this.minZoom = source["minZoom"];
+	        this.maxZoom = source["maxZoom"];
+	        this.layerType = source["layerType"];
+	    }
+	}
+
+}
+
 export namespace main {
 	
 	export class AppConfig {

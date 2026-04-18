@@ -1,10 +1,15 @@
 /**
  * main.js - 应用入口，模块化初始化
  */
+import './styles/base.css'
+import './styles/layout.css'
+import './styles/components.css'
+import './styles/panels.css'
+
 import { GetAllTasks } from './wailsjs/go/main/App.js'
 import { initEvents, onTaskProgress } from './events.js'
 import { initMap } from './map.js'
-import { initParams, setBounds, applyConfig } from './params.js'
+import { initParams, setBounds, applyConfig, restorePreference } from './params.js'
 import { initTasks, handleTaskProgress, loadTasks } from './tasks.js'
 import { initConfig } from './config.js'
 import { initFiles, refreshFiles } from './files.js'
@@ -115,9 +120,13 @@ async function main() {
 
   // 初始化参数面板
   initParams((taskIds) => {
-    // 任务创建后切换到任务面板（已在 params.js 中处理）
     console.log('Tasks created:', taskIds)
   })
+
+  // 从数据库恢复上次的下载参数（优先级高于 AppConfig 默认值）
+  await restorePreference()
+
+  // AppConfig 作为兜底（当 UserPreference 中无值时）
   applyConfig(config)
 
   // 初始化文件面板
