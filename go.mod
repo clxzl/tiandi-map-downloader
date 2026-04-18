@@ -1,8 +1,6 @@
 module tiler
 
-go 1.22.0
-
-toolchain go1.22.2
+go 1.26.0
 
 require (
 	github.com/antonfisher/nested-logrus-formatter v1.3.0

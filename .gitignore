@@ -1,6 +1,9 @@
 # 输出目录
 output/
 
+# 临时文件（下载任务生成的 GeoJSON）
+temp/
+
 # 前端依赖和构建产物
 frontend/node_modules/
 frontend/dist/

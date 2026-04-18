@@ -6,26 +6,25 @@ import (
 	"os"
 	"time"
 
-	"github.com/shiena/ansicolor"
-	log "github.com/sirupsen/logrus"
-
 	nested "github.com/antonfisher/nested-logrus-formatter"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/shiena/ansicolor"
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
+
+	"tiler/internal/geo"
+	"tiler/internal/task"
+	"tiler/internal/tilemap"
 )
 
 var (
-	hf   bool
-	cf   string
-	web  bool
-	port int
+	hf bool
+	cf string
 )
 
 func init() {
 	flag.BoolVar(&hf, "h", false, "this help")
 	flag.StringVar(&cf, "c", "conf.toml", "set config `file`")
-	flag.BoolVar(&web, "web", false, "start web UI server")
-	flag.IntVar(&port, "port", 8080, "web server port")
 	flag.Usage = usage
 
 	log.SetFormatter(&nested.Formatter{
@@ -39,20 +38,42 @@ func init() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `tiler version: tiler/v0.3.0
-Usage: tiler [-h] [-c filename] [-web] [-port 8080]
+Usage: tiler [-h] [-c filename]
 
 Options:
 `)
 	flag.PrintDefaults()
 	fmt.Fprintf(os.Stderr, `
 Examples:
-  tiler -c conf.toml          # 命令行模式下载
-  tiler -web                  # 启动 Web UI（默认端口 8080）
-  tiler -web -port 9000       # 启动 Web UI（指定端口）
+  tiler                  # GUI 模式（双击运行）
+  tiler -c conf.toml     # 命令行模式下载
 `)
 }
 
-// initConf 从 TOML 文件初始化配置
+func main() {
+	flag.Parse()
+	if hf {
+		flag.Usage()
+		return
+	}
+
+	// 只有用户显式传了 -c 参数才走 CLI 模式
+	cfExplicit := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "c" {
+			cfExplicit = true
+		}
+	})
+	if cfExplicit {
+		runCLI(cf)
+		return
+	}
+
+	log.Info("Starting Tiler in GUI mode...")
+	startGUI()
+}
+
+// initConf 从 TOML 文件初始化 viper 配置（CLI 模式使用）
 func initConf(cfgFile string) {
 	if _, err := os.Stat(cfgFile); os.IsNotExist(err) {
 		log.Warnf("config file not found: %s", cfgFile)
@@ -72,44 +93,12 @@ func initConf(cfgFile string) {
 	viper.SetDefault("task.timedelay", 0)
 }
 
-func main() {
-	flag.Parse()
-	if hf {
-		flag.Usage()
-		return
-	}
-
-	// Web UI 模式
-	if web {
-		log.Info("Starting Tiler in Web UI mode...")
-		StartServer(port)
-		return
-	}
-
-	// 命令行模式：只有用户显式传了 -c 参数才走 CLI
-	// flag.Visit 只遍历被显式设置的 flag
-	cfExplicit := false
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "c" {
-			cfExplicit = true
-		}
-	})
-	if cfExplicit {
-		runCLI(cf)
-		return
-	}
-
-	// GUI 模式（默认，双击运行）
-	log.Info("Starting Tiler in GUI mode...")
-	startGUI()
-}
-
 // runCLI 命令行模式：读取配置文件并执行下载
 func runCLI(cfgFile string) {
 	initConf(cfgFile)
 	start := time.Now()
 
-	tm := TileMap{
+	tm := tilemap.TileMap{
 		Name:   viper.GetString("tm.name"),
 		Min:    viper.GetInt("tm.min"),
 		Max:    viper.GetInt("tm.max"),
@@ -130,11 +119,11 @@ func runCLI(cfgFile string) {
 		log.Fatal("lrs 配置解析失败: ", err)
 	}
 
-	var layers []Layer
+	var layers []tilemap.Layer
 	for _, lrs := range cfgLrs {
 		for z := lrs.Min; z <= lrs.Max; z++ {
-			c := loadCollection(lrs.Geojson)
-			layers = append(layers, Layer{
+			c := geo.LoadCollection(lrs.Geojson)
+			layers = append(layers, tilemap.Layer{
 				URL:        lrs.URL,
 				Zoom:       z,
 				Collection: c,
@@ -142,11 +131,11 @@ func runCLI(cfgFile string) {
 		}
 	}
 
-	task := NewTask(layers, tm)
-	if task == nil {
+	t := task.New(layers, tm)
+	if t == nil {
 		log.Fatal("no layers configured")
 	}
-	if err := task.Download(); err != nil {
+	if err := t.Download(); err != nil {
 		log.Fatal("download failed: ", err)
 	}
 
