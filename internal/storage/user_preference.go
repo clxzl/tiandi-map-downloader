@@ -21,6 +21,9 @@ type UserPreference struct {
 	TaskName  string   `json:"taskName"`  // 上次使用的任务名称
 	Workers   int      `json:"workers"`   // 上次使用的并发数
 	OutputDir string   `json:"outputDir"` // 上次使用的输出目录
+
+	// 行政区划选择
+	SelectedRegionAdcode string `json:"selectedRegionAdcode,omitempty"` // 上次选中的区划 adcode，空字符串表示无选中
 }
 
 // DefaultUserPreference 默认用户偏好（中国大陆范围）。
