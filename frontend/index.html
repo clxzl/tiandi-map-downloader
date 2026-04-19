@@ -81,11 +81,29 @@
 
                 <div class="form-group">
                     <label>下载区域</label>
+                    <!-- 两级联动区划选择 -->
+                    <div class="region-selector" id="regionSelector">
+                        <div class="region-row">
+                            <select id="provinceSelect" class="region-select">
+                                <option value="">-- 选择省份 --</option>
+                            </select>
+                            <select id="citySelect" class="region-select" disabled>
+                                <option value="">-- 选择城市 --</option>
+                            </select>
+                            <button class="btn-icon btn-clear-region" id="btnClearRegion"
+                                    style="display:none" title="清除区划选择">✕</button>
+                        </div>
+                        <div class="region-loading" id="regionLoading" style="display:none">加载中...</div>
+                        <div class="region-error" id="regionError" style="display:none">
+                            <span id="regionErrorMsg">加载失败</span>
+                            <button class="btn-retry" id="btnRetryRegion">重试</button>
+                        </div>
+                    </div>
                     <div class="bounds-box" id="boundsBox">
-                        <span id="boundsHint">请在地图上绘制矩形框选区域</span>
+                        <span id="boundsHint">请在地图上绘制矩形框选区域，或选择行政区划</span>
                         <div class="bounds-coords" id="boundsCoords" style="display:none"></div>
                     </div>
-                    <div class="error-msg" id="boundsError">请先在地图上框选下载区域</div>
+                    <div class="error-msg" id="boundsError">请先在地图上框选下载区域或选择行政区划</div>
                 </div>
 
                 <button class="btn-download" id="downloadBtn" disabled>开始下载</button>

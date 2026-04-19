@@ -39,6 +39,7 @@ let mapInstance = null
 let drawnItems = null
 let currentBoundsLayer = null
 let onBoundsChange = null  // 外部回调
+let regionLayer = null     // 区划边界高亮图层
 
 /**
  * 初始化地图
@@ -159,6 +160,41 @@ export function initMap(containerId, boundsCallback) {
  * 更新地图上的估算 Tooltip（已移除，保留空函数避免引用错误）
  */
 export function updateEstimateTooltip() {}
+
+/**
+ * 在地图上绘制区划边界高亮图层，并自动调整视野
+ * @param {object} geojsonGeometry - GeoJSON Geometry 对象
+ */
+export function setRegionOverlay(geojsonGeometry) {
+  clearRegionOverlay()
+  try {
+    regionLayer = L.geoJSON(geojsonGeometry, {
+      style: {
+        color:       '#2196F3',
+        weight:      2,
+        fillColor:   '#2196F3',
+        fillOpacity: 0.1,
+        opacity:     0.8,
+      },
+    }).addTo(mapInstance)
+    mapInstance.fitBounds(regionLayer.getBounds())
+  } catch (e) {
+    console.warn('setRegionOverlay 失败（静默忽略）:', e)
+    regionLayer = null
+  }
+}
+
+/**
+ * 清除区划边界高亮图层
+ */
+export function clearRegionOverlay() {
+  if (regionLayer) {
+    try {
+      mapInstance.removeLayer(regionLayer)
+    } catch (_) {}
+    regionLayer = null
+  }
+}
 
 function _notifyBounds(leafletBounds) {
   const bounds = [

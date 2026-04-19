@@ -6,14 +6,15 @@ import './styles/layout.css'
 import './styles/components.css'
 import './styles/panels.css'
 
-import { GetAllTasks } from './wailsjs/go/main/App.js'
+import { GetAllTasks, GetUserPreference } from './wailsjs/go/main/App.js'
 import { initEvents, onTaskProgress } from './events.js'
-import { initMap } from './map.js'
+import { initMap, setRegionOverlay, clearRegionOverlay } from './map.js'
 import { initParams, setBounds, applyConfig, restorePreference } from './params.js'
 import { initTasks, handleTaskProgress, loadTasks } from './tasks.js'
 import { initConfig } from './config.js'
 import { initFiles, refreshFiles } from './files.js'
 import { showError } from './ui.js'
+import { initRegionSelector, restoreRegionSelection } from './region.js'
 
 // ── 全局状态 ──────────────────────────────────────────
 const AppState = {
@@ -107,6 +108,15 @@ async function main() {
     setBounds(bounds)
   })
 
+  // 初始化区划选择器（在地图初始化之后，确保 mapInstance 已就绪）
+  initRegionSelector(
+    (bounds) => {
+      AppState.currentBounds = bounds
+      setBounds(bounds, true)  // fromRegion=true，跳过清除区划状态
+    },
+    { setRegionOverlay, clearRegionOverlay }
+  )
+
   // 初始化任务面板
   initTasks(updateStatusBar)
 
@@ -125,6 +135,16 @@ async function main() {
 
   // 从数据库恢复上次的下载参数（优先级高于 AppConfig 默认值）
   await restorePreference()
+
+  // 恢复上次选中的行政区划（在 restorePreference 之后执行）
+  try {
+    const pref = await GetUserPreference()
+    if (pref?.selectedRegionAdcode) {
+      await restoreRegionSelection(pref.selectedRegionAdcode)
+    }
+  } catch (e) {
+    console.warn('恢复区划选择失败（静默忽略）:', e)
+  }
 
   // AppConfig 作为兜底（当 UserPreference 中无值时）
   applyConfig(config)

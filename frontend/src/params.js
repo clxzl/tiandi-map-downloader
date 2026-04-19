@@ -3,6 +3,7 @@
  */
 import { SelectOutputDirectory, CreateDownloadTask, GetUserPreference, SaveUserPreference } from './wailsjs/go/main/App.js'
 import { showError } from './ui.js'
+import { clearRegionSelection, getSelectedRegion, computeBBoxFromFeature, gcj02ToWgs84 } from './region.js'
 
 let currentBounds = null
 let onTaskCreated = null
@@ -17,6 +18,8 @@ function _scheduleSavePref() {
   clearTimeout(_savePrefTimer)
   _savePrefTimer = setTimeout(async () => {
     try {
+      // 保留当前选中的区划 adcode（若有），不覆盖区划持久化
+      const region = getSelectedRegion()
       const pref = {
         bounds:    currentBounds ? currentBounds : [73, 3, 136, 54],
         minZoom:   parseInt(document.getElementById('minZoom').value) || 1,
@@ -25,6 +28,7 @@ function _scheduleSavePref() {
         taskName:  document.getElementById('taskName').value.trim(),
         workers:   parseInt(document.getElementById('workers').value) || 4,
         outputDir: document.getElementById('outputDir').value || 'output',
+        selectedRegionAdcode: region ? region.adcode : '',
       }
       await SaveUserPreference(pref)
     } catch (e) {
@@ -111,22 +115,44 @@ export async function restorePreference() {
 /**
  * 更新当前选区（由 map.js 回调）
  * @param {Array|null} bounds - [west, south, east, north] 或 null
+ * @param {boolean} [fromRegion=false] - 是否由区划选择触发（跳过清除区划状态）
  */
-export function setBounds(bounds) {
-  currentBounds = bounds
+export function setBounds(bounds, fromRegion = false) {
+  if (bounds !== null) {
+    // 仅手动框选时清除区划状态，区划选择触发时跳过（需求 4.4、6.5）
+    if (!fromRegion) {
+      clearRegionSelection()
+    }
+    currentBounds = bounds
+  } else {
+    // 清除手动框选时，若有选中区划则恢复其 BoundingBox（需求 4.5）
+    const region = getSelectedRegion()
+    if (region) {
+      try {
+        const rawBbox = computeBBoxFromFeature(region.feature)
+        const [west, south] = gcj02ToWgs84(rawBbox[0], rawBbox[1])
+        const [east, north] = gcj02ToWgs84(rawBbox[2], rawBbox[3])
+        currentBounds = [west, south, east, north]
+      } catch (_) {
+        currentBounds = null
+      }
+    } else {
+      currentBounds = null
+    }
+  }
 
   const box    = document.getElementById('boundsBox')
   const hint   = document.getElementById('boundsHint')
   const coords = document.getElementById('boundsCoords')
   const errEl  = document.getElementById('boundsError')
 
-  if (bounds) {
+  if (currentBounds) {
     box.classList.add('has-bounds')
     hint.style.display = 'none'
     coords.style.display = 'block'
     coords.textContent =
-      `西: ${bounds[0].toFixed(6)}  东: ${bounds[2].toFixed(6)}\n` +
-      `南: ${bounds[1].toFixed(6)}  北: ${bounds[3].toFixed(6)}`
+      `东: ${currentBounds[2].toFixed(6)}  南: ${currentBounds[1].toFixed(6)}\n` +
+      `西: ${currentBounds[0].toFixed(6)}  北: ${currentBounds[3].toFixed(6)}`
     errEl.classList.remove('show')
     document.getElementById('downloadBtn').disabled = false
   } else {
