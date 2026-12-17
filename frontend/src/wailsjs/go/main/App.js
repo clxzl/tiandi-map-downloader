@@ -34,6 +34,10 @@ export function GetTaskStatus(arg1) {
   return window['go']['main']['App']['GetTaskStatus'](arg1);
 }
 
+export function GetUserPreference() {
+  return window['go']['main']['App']['GetUserPreference']();
+}
+
 export function OpenDirectory(arg1) {
   return window['go']['main']['App']['OpenDirectory'](arg1);
 }
@@ -54,14 +58,10 @@ export function SaveConfig(arg1) {
   return window['go']['main']['App']['SaveConfig'](arg1);
 }
 
-export function SelectOutputDirectory() {
-  return window['go']['main']['App']['SelectOutputDirectory']();
-}
-
-export function GetUserPreference() {
-  return window['go']['main']['App']['GetUserPreference']();
-}
-
 export function SaveUserPreference(arg1) {
   return window['go']['main']['App']['SaveUserPreference'](arg1);
+}
+
+export function SelectOutputDirectory() {
+  return window['go']['main']['App']['SelectOutputDirectory']();
 }

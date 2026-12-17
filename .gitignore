@@ -11,6 +11,7 @@ frontend/package.json.md5
 
 # 编译产物
 build/bin/
+build/windows/installer/
 *.exe
 
 # 压缩包
