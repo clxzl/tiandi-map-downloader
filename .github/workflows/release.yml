@@ -62,14 +62,22 @@ jobs:
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y --no-progress
           }
+          $nsisDir = "${env:ProgramFiles(x86)}\NSIS"
+          if (Test-Path "$nsisDir\makensis.exe") {
+            Add-Content -Path $env:GITHUB_PATH -Value $nsisDir
+          }
 
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           wails build -platform windows/amd64 -nsis -clean
+          $installer = Get-ChildItem build/bin/*-installer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installer) {
+            throw "NSIS installer was not generated (makensis: $(Get-Command makensis -ErrorAction SilentlyContinue))"
+          }
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build/bin/*-installer.exe dist/Tiler-Windows-amd64-Installer.exe
+          Copy-Item $installer.FullName dist/Tiler-Windows-amd64-Installer.exe
 
       - name: Build Linux package
         if: runner.os == 'Linux'
